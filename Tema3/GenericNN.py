@@ -9,19 +9,19 @@ from torch.utils.data import Dataset
 from torch.backends import cudnn
 from torch import GradScaler
 from tqdm import tqdm
-
 import time
+import os
 
 class SimpleCachedDataset(Dataset):
-    def __init__(self, dataset):
+    def __init__(self, dataset, runtime_transforms:v2.Compose):
         # Runtime transforms are not implemented in this simple cached dataset.
         self.data = tuple([x for x in dataset])
-
+        self.runtime_transforms = runtime_transforms
     def __len__(self):
         return len(self.data)
 
     def __getitem__(self, index):
-        return self.data[index]
+        return self.runtime_transforms(self.data[index])
 
 def test_nn(config:TrainingConfig):
 
@@ -34,11 +34,17 @@ def test_nn(config:TrainingConfig):
         enable_half = False  # Disable for non-cuda, it is slower!
     scaler = GradScaler(device_name, enabled=enable_half)
 
-    train_set, test_set, num_classes = get_dataset(config, get_transforms(config))
-    train_set = SimpleCachedDataset(train_set)
-    test_set = SimpleCachedDataset(test_set)
+    static_transforms, runtime_transforms = get_transforms(config)
 
-    train_loader, test_loader = get_loaders(config, train_set, test_set)
+    train_set, test_set, num_classes = get_dataset(config, static_transforms)
+    train_set = SimpleCachedDataset(train_set, runtime_transforms)
+    test_set = SimpleCachedDataset(test_set, runtime_transforms)
+
+    train_loader, test_loader, val_loader = get_loaders(config, train_set, test_set)
+    bs_scheduler = get_batch_size_scheduler(config, train_loader)
+
+    if not os.path.exists(config.output_dir):
+        os.makedirs(config.output_dir, exist_ok=True)
    
 
     model = get_model(config,num_classes=num_classes)
@@ -87,12 +93,12 @@ def test_nn(config:TrainingConfig):
         return 100.0 * correct / total
 
     @torch.inference_mode()
-    def val():
+    def val(loader:DataLoader):
         model.eval()
         correct = 0
         total = 0
 
-        for inputs, targets in test_loader:
+        for inputs, targets in loader:
             inputs, targets = inputs.to(device, non_blocking=True), targets.to(device, non_blocking=True)
             with torch.autocast(device.type, enabled=enable_half):
                 outputs = model(inputs)
@@ -121,7 +127,7 @@ def test_nn(config:TrainingConfig):
         return labels
 
     best = 0.0
-    epochs = list(range(25))
+    epochs = list(range(config.epochs))
 
     # Just in order to make my prints not mess with each other
     time.sleep(5)
@@ -130,9 +136,11 @@ def test_nn(config:TrainingConfig):
         for epoch in tbar:
             train_acc = train()
 
-            val_acc, val_loss = val()
+            val_acc, val_loss = val(val_loader if val_loader is not None else test_loader)
             if val_acc > best:
                 best = val_acc
+                torch.save(model.state_dict(), os.path.join(config.output_dir, f"best_model.pth"))
+                
             tbar.set_description(f"Train: {train_acc:.2f}, Val: {val_acc:.2f}, Best: {best:.2f}")
 
             # Early stopping mechanism
@@ -145,18 +153,21 @@ def test_nn(config:TrainingConfig):
                     if early_stopping[3] == 0:
                         break
 
-            # Scheduler mechanism
+           
             if scheduler is not None:
                 scheduler.step()
+            
+            if bs_scheduler is not None:
+                bs_scheduler.step()
 
-# Start Generic Pipeline
+
 
 
 def main():
     test_settings = DEFAULT_CONFIG
 
     models = [ModelType.RESNET50]
-    optimizers = [OptimizerType.SAM, OptimizerType.ADAM]
+    optimizers = [OptimizerType.MUON, OptimizerType.ADAM]
     transforms = [[TransformType.HORIZONTAL_FLIP, TransformType.VERTICAL_FLIP, TransformType.NORMALIZE],
                 [TransformType.RANDOM_CROP, TransformType.GRAYSCALE, TransformType.NORMALIZE]]
 

@@ -1,7 +1,8 @@
 import torch.nn as nn
 import torch.nn.functional as f
 from torch import Tensor
-import timm
+
+
 
 class PreActBlock(nn.Module):
     """Pre-activation version of the BasicBlock."""
@@ -220,9 +221,8 @@ class VGG16(nn.Module):
     def forward(self, x: Tensor) -> Tensor:
         return self.layers(x)
 
-def main():
-    models = timm.list_models()
-    print([model for model in models if "resnet14" in model])
+
+ 
 
 if __name__ == "__main__":
     main()

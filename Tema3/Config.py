@@ -1,7 +1,7 @@
 from typing import Optional, Tuple, List, Annotated
 from enum import Enum
 from pydantic import BaseModel, Field, field_validator
-
+import os
 
 # ===== Enums =====
 class RuntimeMethod(str, Enum):
@@ -52,6 +52,15 @@ class SchedulerType(str, Enum):
     NONE = "none"
     STEP_LR = "step_lr"
     REDUCE_LR_ON_PLATEAU = "reduce_lr_on_plateau"
+
+
+class BatchSizeSchedulerType(str, Enum):
+    NONE = "none"
+    LINEAR = "linear"
+    COSINE_ANNEALING = "cosine_annealing"
+    STEP = "step"
+    INCREASE_ON_PLATEAU = "increase_on_plateau"
+
 
 
 # ===== Model =====
@@ -154,6 +163,12 @@ class TrainingConfig(BaseModel):
         ge=0,
         description="Number of worker threads for data loading",
     )
+    validation_split: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Validation split percentage",
+    )
 
     # Data transforms
     transforms: List[TransformType] = Field(
@@ -174,11 +189,49 @@ class TrainingConfig(BaseModel):
         description="Standard deviation values for normalization (RGB channels)",
     )
 
+    # Batch size scheduler
+    batch_size_scheduler: BatchSizeSchedulerType = Field(
+        default=BatchSizeSchedulerType.NONE,
+        description="Batch size scheduler to use",
+        )
+    max_batch_size: int = Field(
+        default=32,
+        gt=0,
+        description="Minimum batch size",
+        )
+    max_batch_size: Optional[int] = Field(
+        default=None,
+        gt=0,
+        description="Maximum batch size",
+    )
+    bs_gamma: float = Field(
+        default=2.0,
+        gt=0.0,
+        description="Gamma for batch size scheduler(StepBS)",
+    )
+    bs_step_size: int = Field(
+        default=10,
+        gt=0,
+        description="Step size for batch size scheduler(StepBS)",
+    )
+    bs_total_iters: int = Field(
+        default=10,
+        gt=0,
+        description="Total iterations for batch size scheduler(CosineAnnealingBS)",
+    )
+   
+   
+
     # Training
     epochs: Optional[int] = Field(
         default=None,
         gt=0,
         description="Number of training epochs",
+    )
+
+    output_dir: str = Field(
+        default=os.path.join(os.path.curdir, "outputs"),
+        description="Directory to save training outputs",
     )
 
     # --- Validators ---
