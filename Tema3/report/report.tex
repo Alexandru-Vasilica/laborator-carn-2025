@@ -1,0 +1,413 @@
+\documentclass[12pt,a4paper]{article}
+
+% Packages
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{subcaption}
+
+% Geometry
+\geometry{margin=1in}
+
+% Code listing style
+\lstset{
+    language=Python,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{red},
+    breaklines=true,
+    postbreak=\mbox{\textcolor{red}{$\hookrightarrow$}\space},
+    showstringspaces=false,
+    tabsize=4,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny\color{gray}
+}
+
+% Header and Footer
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{PyTorch Training Pipeline}
+\lhead{Report}
+\cfoot{\thepage}
+
+% Title
+\title{PyTorch Training Pipeline Report}
+\author{Vasilica Alexandru MISS1}
+
+
+\begin{document}
+
+\maketitle
+
+
+
+\section{Pipeline Features}
+
+This report describes the implementation and evaluation of a comprehensive PyTorch machine learning pipeline. The pipeline includes modular data preprocessing, configurable model architecture design, sophisticated training procedures, and comprehensive evaluation metrics. The entire system is built with flexibility and extensibility in mind, allowing researchers to experiment with different architectures, hyperparameters, and training strategies.
+
+\subsection{Core Pipeline Architecture}
+
+
+
+The pipeline provides extensive configurability through JSON configuration files. The main aspects that can be configured include:
+
+\begin{enumerate}
+    \item \textbf{Model Selection} - Choice of architecture (ResNet, VGG, PreActResNet, WideResNet, etc.)
+    \item \textbf{Dataset Selection} - Support for multiple datasets (CIFAR-10, CIFAR-100, MNIST, etc.)
+    \item \textbf{Training Hyperparameters} - Learning rate, batch sizes, number of epochs
+    \item \textbf{Optimizer Selection} - Choice of optimizer (SGD, Adam, AdamW, RMSprop, SAM, Muon) with momentum and weight decay options
+    \item \textbf{Data Augmentation} - Transformations like horizontal flip, crop, mixup, cutmix, and color jitter
+    \item \textbf{Regularization Techniques} - Label smoothing, weight decay, dropout, stochastic depth
+    \item \textbf{Learning Rate Scheduling} - Various scheduling strategies (StepLR, CosineAnnealing, ReduceLROnPlateau)
+    \item \textbf{Early Stopping} - Based on either loss plateau or accuracy threshold
+    \item \textbf{Batch Size Scheduling} - Dynamic batch size adjustment during training
+    \item \textbf{Test-Time Augmentation} - Optional TTA for improved final evaluation
+    \item \textbf{Logging and Monitoring} - Weights \& Biases integration for experiment tracking
+\end{enumerate}
+
+
+
+
+
+\section{CIFAR-100 Experimentation}
+
+A comprehensive hyperparameter sweep was conducted using Weights \& Biases grid search to optimize the pipeline's performance on CIFAR-100. Multiple hyperparameters were systematically varied during training runs to identify the best combinations. After a couple of initial runs a minimal set of hyperparameters that can change between runs of the sweep was defined.
+
+\subsection{Hyperparameters Explored in Sweep}
+
+\begin{enumerate}
+    \item \textbf{Model}
+          \begin{itemize}
+              \item ResNet26d
+              \item Modified ResNet26d for CIFAR-100 (first convolution layer adjusted for 32x32 input)
+          \end{itemize}
+
+    \item \textbf{Optimization Strategy}
+          \begin{itemize}
+              \item Optimizer: SGD with Momentum (fixed)
+              \item Momentum: 0.9 (fixed)
+              \item Nesterov: [true, false] (2 variants explored)
+          \end{itemize}
+
+    \item \textbf{Learning Rate Schedules}
+          \begin{itemize}
+              \item Base learning rate: [0.08, 0.1, 0.12] (3 values explored)
+              \item Scheduler types: StepLR, CosineAnnealing (2 schedulers explored)
+              \item StepLR parameters: step\_size=25, gamma=0.1
+              \item CosineAnnealing parameters: t\_max=200, eta\_min=0.000001
+          \end{itemize}
+
+    \item \textbf{Data Augmentation Strategies}
+          \begin{itemize}
+              \item Minimal: Normalization + CutMix
+              \item Standard: HorizontalFlip + Erase + Normalization + CutMix
+              \item Advanced: HorizontalFlip + ColorJitter + Erase + Normalization + MixUp
+          \end{itemize}
+
+    \item \textbf{Augmentation Parameters}
+          \begin{itemize}
+              \item MixUp alpha: [0.8, 1.0] (2 values explored)
+              \item CutMix alpha: [0.8, 1.0] (2 values explored)
+          \end{itemize}
+
+    \item \textbf{Regularization Techniques}
+          \begin{itemize}
+              \item Weight decay: 0.0005 (fixed)
+              \item Label smoothing: [0.0, 0.1] (2 values explored)
+          \end{itemize}
+
+    \item \textbf{Early Stopping Configuration}
+          \begin{itemize}
+              \item Early stopping enabled: true
+              \item Patience: 30 epochs
+          \end{itemize}
+
+    \item \textbf{Inference Optimization}
+          \begin{itemize}
+              \item Test-Time Augmentation: enabled
+              \item TTA augmentations: 5 variants per test image
+          \end{itemize}
+\end{enumerate}
+
+
+
+\subsection{Best Configurations}
+The following table summarizes the top 8 configurations based on test accuracy achieved during the sweep. The sweep was run on an M4 Macbook Pro using MPS as the backend. Runtime may also vary due to imposed early stopping constraints. The test dataset was also used for validation but TTA was applied only on final evaluation.
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{cccccccc}
+        \toprule
+        Rank & Model           & Best Val Acc & Test Acc & LR   & Scheduler       & Augmentation & Runtime    \\
+        \midrule
+        1    & resnet26d-cifar & 0.7486       & 0.7574   & 0.1  & StepLR          & Advanced     & 1h 59m 11s \\
+        2    & resnet26d-cifar & 0.7504       & 0.7508   & 0.1  & StepLR          & Standard     &
+        48m 55s                                                                                               \\
+        3    & resnet26d-cifar & 0.7352       & 0.7401   & 0.1  & CosineAnnealing & Advanced     & 4h 49m 14s \\
+        4    & resnet26d       & 0.7041       & 0.715    & 0.1  & StepLR          & Advanced     & 1h 9m 21s  \\
+        5    & resnet26d       & 0.6959       & 0.7129   & 0.08 & StepLR          & Advanced     & 1h 16m 16s \\
+        6    & resnet26d       & 0.6966       & 0.7115   & 0.12 & StepLR          & Advanced     &
+        44m 52s                                                                                               \\
+        7    & resnet26d       & 0.6906       & 0.7114   & 0.1  & StepLR          & Standard     &
+        1h 14m 58s                                                                                            \\
+        8    & resnet26d       & 0.6989       & 0.7087   & 0.1  & StepLR          & Minimal      &
+        42m 6s                                                                                                \\
+        \bottomrule
+    \end{tabular}
+    \caption{Top 8 Configurations by Test Accuracy}
+    \label{tab:best_configs}
+\end{table}
+
+\subsection{Training Metrics Visualization}
+
+The following charts visualize the performance metrics tracked during the hyperparameter sweep:
+
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/best_val_acc_chart.png}
+        \caption{Best Validation Accuracy}
+        \label{fig:best_val_acc}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/val_acc_chart.png}
+        \caption{Validation Accuracy Distribution}
+        \label{fig:val_acc}
+    \end{subfigure}
+    \caption{Validation Accuracy Across Configurations}
+    \label{fig:val_accuracy}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/test_acc_chart.png}
+        \caption{Test Accuracy Results}
+        \label{fig:test_acc}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/train_loss_chart.png}
+        \caption{Training Loss}
+        \label{fig:train_loss}
+    \end{subfigure}
+    \caption{Test Accuracy and Training Loss}
+    \label{fig:accuracy_loss}
+\end{figure}
+
+
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/val_loss_chart.png}
+        \caption{Validation Loss}
+        \label{fig:val_loss}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{charts/learning_rate_chart.png}
+        \caption{Learning Rate Schedule}
+        \label{fig:learning_rate}
+    \end{subfigure}
+    \caption{Loss and Learning Rate Metrics}
+    \label{fig:loss_lr}
+\end{figure}
+
+
+
+
+
+
+
+\section{How to Run}
+
+\subsection{Basic Setup}
+
+The pipeline requires a configuration file in JSON format to specify all training parameters. The configuration system is designed to be flexible and reproducible, allowing users to easily experiment with different hyperparameter combinations.
+
+\subsection{Configuration File Structure}
+
+The pipeline is controlled via a JSON configuration file that specifies all aspects of training.
+
+
+
+\subsubsection{Key Configuration Parameters}
+
+\paragraph{Dataset and Model}
+\begin{itemize}
+    \item \texttt{dataset}: \texttt{cifar10}, \texttt{cifar100}, \texttt{mnist}, or \texttt{oxford\_iiit\_pets}
+    \item \texttt{model}: \texttt{mlp}, \texttt{lenet}, \texttt{resnet18}, \texttt{resnet50}, \texttt{resnet26d}, \texttt{resnet26d\_cifar}, \texttt{preact\_resnet}, \texttt{vgg16}, \texttt{wide\_resnet\_28}
+\end{itemize}
+
+\paragraph{Data Loading}
+\begin{itemize}
+    \item \texttt{batch\_size\_train}: Training batch size (default: 64)
+    \item \texttt{batch\_size\_test}: Test batch size (default: 500)
+    \item \texttt{dataloader\_num\_workers}: Number of worker threads (default: 2)
+    \item \texttt{shuffle}: Whether to shuffle training data (default: true)
+    \item \texttt{pin\_memory}: Pin memory for faster data loading (default: true)
+\end{itemize}
+
+\paragraph{Optimizer Configuration}
+\begin{itemize}
+    \item \texttt{optimizer}: \texttt{sgd}, \texttt{sgd\_momentum}, \texttt{sgd\_weight\_decay}, \texttt{adam}, \texttt{adamw}, \texttt{rmsprop}, \texttt{sam}, \texttt{muon}
+    \item \texttt{learning\_rate}: Initial learning rate (default: 0.01)
+    \item \texttt{momentum}: Momentum for SGD-based optimizers (default: 0.9)
+    \item \texttt{nesterov}: Use Nesterov momentum (default: false)
+    \item \texttt{weight\_decay}: L2 regularization coefficient (default: 0.0)
+\end{itemize}
+
+\paragraph{Learning Rate Scheduler}
+\begin{itemize}
+    \item \texttt{scheduler}: \texttt{none}, \texttt{step\_lr}, \texttt{reduce\_lr\_on\_plateau}, \texttt{cosine\_annealing}, \texttt{cosine\_annealing\_warm\_restarts}
+    \item \texttt{step\_size}: Number of epochs before LR decay in StepLR (default: 10)
+    \item \texttt{gamma}: Decay factor for StepLR (default: 0.1)
+    \item \texttt{cosine\_t\_max}: Maximum iterations for CosineAnnealing (default: epochs)
+    \item \texttt{cosine\_eta\_min}: Minimum learning rate for CosineAnnealing (default: 0.0)
+\end{itemize}
+
+\paragraph{Data Augmentation}
+\begin{itemize}
+    \item \texttt{transforms}: List of augmentations: \texttt{horizontal\_flip}, \texttt{vertical\_flip}, \texttt{crop}, \texttt{grayscale}, \texttt{color\_jitter}, \texttt{erase}, \texttt{pad}, \texttt{normalize}, \texttt{mixup}, \texttt{cutmix}
+    \item \texttt{mixup\_alpha}: MixUp strength parameter (default: 1.0)
+    \item \texttt{cutmix\_alpha}: CutMix strength parameter (default: 1.0)
+    \item \texttt{normalize\_mean}: Normalization mean values RGB tuple (default: [0.485, 0.456, 0.406])
+    \item \texttt{normalize\_std}: Normalization std values RGB tuple (default: [0.229, 0.224, 0.225])
+\end{itemize}
+
+\paragraph{Regularization}
+\begin{itemize}
+    \item \texttt{label\_smoothing}: Label smoothing factor 0.0-1.0 (default: 0.0)
+    \item \texttt{drop\_path\_rate}: Stochastic depth for timm models (default: 0.0)
+\end{itemize}
+
+\paragraph{Early Stopping}
+\begin{itemize}
+    \item \texttt{early\_stopping}: Enable early stopping on loss plateau (default: false)
+    \item \texttt{early\_stopping\_patience}: Patience in epochs (default: 10)
+    \item \texttt{early\_stopping\_accuracy\_threshold}: Stop when this accuracy is reached (optional)
+\end{itemize}
+
+\paragraph{Test-Time Augmentation}
+\begin{itemize}
+    \item \texttt{use\_tta}: Enable TTA for final evaluation (default: false)
+    \item \texttt{tta\_num\_augmentations}: Number of TTA variants 1-8 (default: 5)
+\end{itemize}
+
+\paragraph{Logging and Monitoring}
+\begin{itemize}
+    \item \texttt{use\_wandb}: Enable Weights \& Biases logging (default: false)
+    \item \texttt{wandb\_project}: Wandb project name
+    \item \texttt{wandb\_log\_frequency}: Log every N epochs (default: 1)
+    \item \texttt{output\_dir}: Directory for model checkpoints (default: ./outputs)
+    \item \texttt{runtime\_method}: \texttt{auto}, \texttt{cpu}, \texttt{gpu}, or \texttt{mps}
+\end{itemize}
+
+\subsection{Running a Training Session}
+
+\subsubsection{Command-Line Arguments}
+
+The pipeline supports the following command-line arguments:
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{p{2.5cm}p{3cm}p{3.5cm}}
+        \toprule
+        Argument            & Type   & Description                                        \\
+        \midrule
+        \texttt{--config}   & string & Path to training configuration JSON file           \\
+        \texttt{--sweep}    & string & Path to sweep configuration file (YAML or JSON)    \\
+        \texttt{--sweep-id} & string & Existing sweep ID to resume (e.g., abc123def)      \\
+        \texttt{--project}  & string & Weights \& Biases project name (default: rn-sweep) \\
+        \texttt{--count}    & int    & Number of sweep runs to execute (default: 5)       \\
+        \bottomrule
+    \end{tabular}
+    \caption{Command-Line Arguments}
+    \label{tab:cli_args}
+\end{table}
+
+\subsubsection{Single Training Run}
+
+To run a single training session with a configuration file:
+
+\begin{lstlisting}[language=bash]
+python main.py --config config.json
+
+\end{lstlisting}
+
+The pipeline will automatically load \texttt{config.json} from the current directory if no config is specified. If no config file exists, it uses the default configuration.
+
+\subsubsection{Hyperparameter Sweep with Weights \& Biases}
+
+\paragraph{Starting a New Sweep}
+
+To start a new hyperparameter sweep:
+
+\begin{lstlisting}[language=bash]
+python main.py --sweep sweep.yaml --project my-project --count 10
+\end{lstlisting}
+
+This will:
+\begin{enumerate}
+    \item Load the sweep configuration from \texttt{sweep.yaml}
+    \item Create a new W\&B sweep in the \texttt{my-project} project
+    \item Execute 10 training runs with different hyperparameter combinations
+\end{enumerate}
+
+\paragraph{Resuming an Existing Sweep}
+
+To resume a previously interrupted sweep:
+
+\begin{lstlisting}[language=bash]
+python main.py --sweep-id <sweep_id> --project my-project --count 5
+\end{lstlisting}
+
+Replace \texttt{<sweep\_id>} with the actual sweep ID provided when you started the sweep (e.g., \texttt{abc123def}). This will add 5 more runs to the existing sweep.
+
+
+
+\subsection{Output and Results}
+
+During training, the pipeline generates:
+
+\begin{itemize}
+    \item \textbf{best\_model.pth}: Saved model weights from the best performing epoch
+    \item \textbf{Training logs}: Printed to console showing progress and metrics
+    \item \textbf{Weights \& Biases logs}: Comprehensive experiment tracking with metrics, plots, and configurations
+\end{itemize}
+
+The best model is automatically evaluated on the test set with optional Test-Time Augmentation for improved performance estimation.
+
+
+\section{Grading}
+
+\begin{itemize}
+    \item \textbf{Criteria 1 - Configuration}: 8/8 points
+    \item \textbf{Criteria 2 - Experimentation}: 8/8 points
+    \item \textbf{Criteria 3 - Efficiency Optimization}: 0/3 points
+    \item \textbf{Criteria 4 - Performance Optimization }: 0/6 points
+\end{itemize}
+
+\end{document}
+

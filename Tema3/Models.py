@@ -28,10 +28,12 @@ class PreActBlock(nn.Module):
                 stride=stride,
                 bias=False,
             )
+        else:
+            self.shortcut = nn.Identity()
 
     def forward(self, x: Tensor) -> Tensor:
         out = f.relu(self.bn1(x), inplace=True)
-        shortcut = self.shortcut(out) if hasattr(self, "shortcut") else x
+        shortcut = self.shortcut(out)
         out = self.conv1(out)
         out = self.conv2(f.relu(self.bn2(out), inplace=True))
         out += shortcut
@@ -64,10 +66,12 @@ class PreActBottleneck(nn.Module):
                 stride=stride,
                 bias=False,
             )
+        else:
+            self.shortcut = nn.Identity()
 
     def forward(self, x: Tensor) -> Tensor:
         out = f.relu(self.bn1(x), inplace=True)
-        shortcut = self.shortcut(out) if hasattr(self, "shortcut") else x
+        shortcut = self.shortcut(out)
         out = self.conv1(out)
         out = self.conv2(f.relu(self.bn2(out), inplace=True))
         out = self.conv3(f.relu(self.bn3(out), inplace=True))
@@ -103,7 +107,7 @@ class PreActResNet(nn.Module):
         out = self.layer2(out)
         out = self.layer3(out)
         out = self.layer4(out)
-        out = f.avg_pool2d(out, 4)
+        out = f.adaptive_avg_pool2d(out, 4)
         out = out.view(out.size(0), -1)
         out = self.linear(out)
         return out
@@ -224,5 +228,65 @@ class VGG16(nn.Module):
 
  
 
-if __name__ == "__main__":
-    main()
+
+
+class BasicBlock(nn.Module):
+    def __init__(self, in_planes, out_planes, stride, drop_rate):
+        super().__init__()
+        self.bn1 = nn.BatchNorm2d(in_planes)
+        self.relu = nn.ReLU(inplace=True)
+        self.conv1 = nn.Conv2d(in_planes, out_planes, 3, stride=stride, padding=1, bias=False)
+
+        self.bn2 = nn.BatchNorm2d(out_planes)
+        self.conv2 = nn.Conv2d(out_planes, out_planes, 3, padding=1, bias=False)
+
+        self.equalInOut = in_planes == out_planes
+        if not self.equalInOut:
+            self.convShortcut = nn.Conv2d(in_planes, out_planes, 1,
+                                          stride=stride, bias=False)
+        else:
+            self.convShortcut = nn.Identity()
+        self.drop_rate = drop_rate
+
+    def forward(self, x):
+        out = self.relu(self.bn1(x))
+        shortcut = self.convShortcut(out) if not self.equalInOut else x
+        out = self.conv1(out)
+        out = self.conv2(self.relu(self.bn2(out)))
+        if self.drop_rate > 0:
+            out = f.dropout(out, p=self.drop_rate, training=self.training)
+        return out + shortcut
+
+
+class WideResNet(nn.Module):
+    def __init__(self, depth=28, widen=10, num_classes=100, drop_rate=0.0):
+        super().__init__()
+        n = (depth - 4) // 6
+        k = widen
+
+        self.conv1 = nn.Conv2d(3, 16, 3, padding=1, bias=False)
+        self.block1 = self._make_layer(16,  16*k, n, stride=1, drop_rate=drop_rate)
+        self.block2 = self._make_layer(16*k, 32*k, n, stride=2, drop_rate=drop_rate)
+        self.block3 = self._make_layer(32*k, 64*k, n, stride=2, drop_rate=drop_rate)
+        self.bn = nn.BatchNorm2d(64*k)
+        self.relu = nn.ReLU(inplace=True)
+        self.fc = nn.Linear(64*k, num_classes)
+
+    def _make_layer(self, in_planes, out_planes, n_blocks, stride, drop_rate):
+        layers = [BasicBlock(in_planes, out_planes, stride, drop_rate)]
+        for _ in range(1, n_blocks):
+            layers.append(BasicBlock(out_planes, out_planes, 1, drop_rate))
+        return nn.Sequential(*layers)
+
+    def forward(self, x):
+        out = self.conv1(x)
+        out = self.block1(out)
+        out = self.block2(out)
+        out = self.block3(out)
+        out = self.relu(self.bn(out))
+        out = f.adaptive_avg_pool2d(out, 1).view(x.size(0), -1)
+        return self.fc(out)
+
+
+def WideResNet28_10(num_classes=100):
+    return WideResNet(depth=28, widen=10, num_classes=num_classes)

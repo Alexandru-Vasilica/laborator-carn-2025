@@ -1,9 +1,8 @@
-from typing import Optional, Tuple, List, Annotated
+from typing import Optional, Tuple, List
 from enum import Enum
 from pydantic import BaseModel, Field, field_validator
 import os
 
-# ===== Enums =====
 class RuntimeMethod(str, Enum):
     AUTO = "auto"
     CPU = "cpu"
@@ -14,9 +13,15 @@ class RuntimeMethod(str, Enum):
 class TransformType(str, Enum):
     HORIZONTAL_FLIP = "horizontal_flip"
     VERTICAL_FLIP = "vertical_flip"
-    RANDOM_CROP = "random_crop"
     GRAYSCALE = "grayscale"
     NORMALIZE = "normalize"
+    CROP = "crop"
+    ERASE = "erase"
+    PAD = "pad"
+    COLOR_JITTER = "color_jitter"
+    MIXUP = "mixup"
+    CUTMIX = "cutmix"
+    RESIZE = "resize"
 
 
 class DatasetType(str, Enum):
@@ -35,6 +40,8 @@ class ModelType(str, Enum):
     RESNET26D="resnet26d"
     PRE_ACT_RESNET = "preact_resnet"
     VGG16 = "vgg16"
+    WIDE_RESNET_28 = "wide_resnet_28"
+    RESNET26D_CIFAR = "resnet26d_cifar"
 
 
 class OptimizerType(str, Enum):
@@ -52,6 +59,8 @@ class SchedulerType(str, Enum):
     NONE = "none"
     STEP_LR = "step_lr"
     REDUCE_LR_ON_PLATEAU = "reduce_lr_on_plateau"
+    COSINE_ANNEALING = "cosine_annealing"
+    COSINE_ANNEALING_WARM_RESTARTS = "cosine_annealing_warm_restarts"
 
 
 class BatchSizeSchedulerType(str, Enum):
@@ -127,16 +136,42 @@ class TrainingConfig(BaseModel):
         le=1.0,
         description="Gamma (decay factor) for StepLR scheduler",
     )
+    cosine_t_max: Optional[int] = Field(
+        default=None,
+        gt=0,
+        description="Maximum number of iterations for CosineAnnealingLR (defaults to epochs if None)",
+    )
+    cosine_eta_min: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="Minimum learning rate for CosineAnnealingLR",
+    )
+    cosine_t_0: int = Field(
+        default=10,
+        gt=0,
+        description="Number of iterations for the first restart in CosineAnnealingWarmRestarts",
+    )
+    cosine_t_mult: int = Field(
+        default=2,
+        gt=0,
+        description="Factor to increase T_i after a restart in CosineAnnealingWarmRestarts",
+    )
 
     # Early stopping
     early_stopping: bool = Field(
         default=False,
-        description="Whether to use early stopping",
+        description="Whether to use early stopping based on loss",
     )
     early_stopping_patience: Optional[int] = Field(
         default=10,
         gt=0,
         description="Number of epochs to wait before early stopping",
+    )
+    early_stopping_accuracy_threshold: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Stop training when validation accuracy reaches this threshold",
     )
 
     # Data loading
@@ -175,6 +210,11 @@ class TrainingConfig(BaseModel):
         default_factory=lambda: [TransformType.NORMALIZE],
         description="List of transforms to apply to data",
     )
+    resize_size: int = Field(
+        default=32,
+        gt=0,
+        description="Size for Resize transform",
+    )
     resize_crop_size: int = Field(
         default=32,
         gt=0,
@@ -188,13 +228,23 @@ class TrainingConfig(BaseModel):
         default=(0.229, 0.224, 0.225),
         description="Standard deviation values for normalization (RGB channels)",
     )
+    mixup_alpha: float = Field(
+        default=1.0,
+        gt=0.0,
+        description="Alpha parameter for MixUp augmentation (higher = more mixing)",
+    )
+    cutmix_alpha: float = Field(
+        default=1.0,
+        gt=0.0,
+        description="Alpha parameter for CutMix augmentation (higher = more mixing)",
+    )
 
     # Batch size scheduler
     batch_size_scheduler: BatchSizeSchedulerType = Field(
         default=BatchSizeSchedulerType.NONE,
         description="Batch size scheduler to use",
         )
-    max_batch_size: int = Field(
+    min_batch_size: int = Field(
         default=32,
         gt=0,
         description="Minimum batch size",
@@ -228,10 +278,52 @@ class TrainingConfig(BaseModel):
         gt=0,
         description="Number of training epochs",
     )
+    
+    # Label smoothing
+    label_smoothing: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Label smoothing factor (0.0 = no smoothing, 0.1 is common)",
+    )
+    
+    # Drop path / Stochastic depth
+    drop_path_rate: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Drop path rate for stochastic depth (for timm models)",
+    )
+    
+    # Test-Time Augmentation
+    use_tta: bool = Field(
+        default=False,
+        description="Whether to use Test-Time Augmentation for final test evaluation",
+    )
+    tta_num_augmentations: int = Field(
+        default=5,
+        gt=0,
+        description="Number of augmented versions to generate per test image for TTA",
+    )
 
     output_dir: str = Field(
         default=os.path.join(os.path.curdir, "outputs"),
         description="Directory to save training outputs",
+    )
+
+    # Wandb
+    use_wandb: bool = Field(
+        default=False,
+        description="Whether to use Weights & Biases for logging",
+    )
+    wandb_log_frequency: int = Field(
+        default=1,
+        gt=0,
+        description="Log metrics every N epochs",
+    )
+    wandb_project: Optional[str] = Field(
+        default=None,
+        description="Wandb project name",
     )
 
     # --- Validators ---
@@ -264,7 +356,34 @@ class TrainingConfig(BaseModel):
                 data[key] = [v.value if isinstance(v, Enum) else v for v in value]
         return data
 
-    # --- Pydantic v2 Config ---
+    def __str__(self) -> str:
+        """String representation of the configuration."""
+        lines = [
+            "="*70,
+            "Training Configuration",
+            "="*70,
+            f"Dataset:           {self.dataset.value}",
+            f"Model:             {self.model.value}",
+            f"Optimizer:         {self.optimizer.value}",
+            f"Learning Rate:     {self.learning_rate}",
+            f"Batch Size:        {self.batch_size_train}",
+            f"Epochs:            {self.epochs}",
+            f"Validation Split:  {self.validation_split}",
+            f"Early Stopping:    {self.early_stopping}",
+            f"Scheduler:         {self.scheduler.value}",
+            f"Wandb Logging:     {self.use_wandb}",
+            f"Test-Time Augmentation: {self.use_tta}",
+            f"Number of Augmentations: {self.tta_num_augmentations}",
+        ]
+        if self.use_wandb:
+            lines.append(f"Wandb Project:     {self.wandb_project}")
+        lines.extend([
+            f"Output Directory:  {self.output_dir}",
+            "="*70
+        ])
+        return "\n".join(lines)
+
+  
     model_config = {
         "use_enum_values": False,
         "validate_assignment": True,
@@ -272,7 +391,7 @@ class TrainingConfig(BaseModel):
     }
 
 
-# ===== Default instance =====
+
 DEFAULT_CONFIG = TrainingConfig(
     runtime_method=RuntimeMethod.AUTO,
     dataset=DatasetType.CIFAR100,
@@ -280,5 +399,5 @@ DEFAULT_CONFIG = TrainingConfig(
     optimizer=OptimizerType.SGD,
     scheduler=SchedulerType.NONE,
     early_stopping=False,
-    transforms=[TransformType.NORMALIZE],
+    transforms=[TransformType.CROP, TransformType.HORIZONTAL_FLIP, TransformType.ERASE, TransformType.NORMALIZE],
 )

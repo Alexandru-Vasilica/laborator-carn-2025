@@ -1,0 +1,55 @@
+{
+  "runtime_method": "auto",
+
+  "dataset": "cifar100",
+  "model": "resnet26d_cifar",
+
+  "optimizer": "sgd_momentum",
+  "learning_rate": 0.1,
+  "momentum": 0.9,
+  "weight_decay": 0.0005,
+  "nesterov": true,
+
+  "scheduler": "step_lr",
+  "step_size": 25,
+  "gamma": 0.1,
+  "cosine_eta_min": 0.0,
+  "cosine_t_0": 10,
+  "cosine_t_mult": 2,
+
+  "early_stopping": true,
+  "early_stopping_patience": 30,
+  "early_stopping_accuracy_threshold": 0.75,
+
+  "batch_size_train": 128,
+  "batch_size_test": 500,
+  "shuffle": true,
+  "pin_memory": true,
+  "dataloader_num_workers": 2,
+
+  "transforms": ["horizontal_flip", "color_jitter", "normalize", "cutmix"],
+  "resize_size": 32,
+  "resize_crop_size": 32,
+
+  "normalize_mean": [0.5071, 0.4867, 0.4408],
+  "normalize_std": [0.2675, 0.2565, 0.2761],
+
+  "mixup_alpha": 1.0,
+  "cutmix_alpha": 1.0,
+
+  "batch_size_scheduler": "none",
+
+  "epochs": 200,
+
+  "label_smoothing": 0.1,
+  "drop_path_rate": 0.0,
+
+  "use_tta": true,
+  "tta_num_augmentations": 5,
+
+  "output_dir": "./outputs",
+
+  "use_wandb": true,
+  "wandb_log_frequency": 1,
+  "wandb_project": "pipeline"
+}

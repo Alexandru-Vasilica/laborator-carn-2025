@@ -1,0 +1,142 @@
+
+
+program: main.py
+method: grid
+
+metric:
+  name: val/accuracy
+  goal: maximize
+
+parameters:
+
+
+  runtime_method:
+    value: auto
+
+  output_dir:
+    value: "./outputs"
+
+  dataset:
+    value: cifar100
+
+  batch_size_train:
+    value: 128
+
+  batch_size_test:
+    value: 500
+
+  dataloader_num_workers:
+    value: 4
+
+  shuffle:
+    value: true
+
+  pin_memory:
+    value: true
+
+ 
+  normalize_mean:
+    value: [0.5071, 0.4867, 0.4408]
+
+  normalize_std:
+    value: [0.2675, 0.2565, 0.2761]
+
+  resize_crop_size:
+    value: 32
+
+
+  model:
+    values: 
+      - resnet26d_cifar
+      - resnet26d
+
+  drop_path_rate:
+    value: 0.0
+
+
+  optimizer:
+    value: sgd_momentum
+
+  momentum:
+    value: 0.9
+
+  nesterov:
+    values:
+      - true
+      - false
+
+
+  learning_rate:
+    values: [0.08, 0.1, 0.12]
+
+
+  scheduler:
+    values:
+      - step_lr
+      - cosine_annealing
+
+  step_size:
+    value: 25
+
+  gamma:
+    value: 0.1
+
+  cosine_t_max:
+    value: 200
+
+  cosine_eta_min:
+    value: 0.000001
+
+
+  transforms:
+    values:
+      # Minimal augmentation
+      - ["normalize", "cutmix"]
+      # Standard augmentation with CutMix
+      - ["horizontal_flip", "erase", "normalize", "cutmix"]
+      # Advanced augmentation with MixUp
+      - ["horizontal_flip", "color_jitter", "erase", "normalize", "mixup"]
+
+  mixup_alpha:
+    values: [0.8, 1.0]
+
+  cutmix_alpha:
+    values: [0.8, 1.0]
+
+
+  weight_decay:
+    value: 0.0005
+
+  label_smoothing:
+    values: [0.0, 0.1]
+
+
+  epochs:
+    value: 200
+
+
+  early_stopping:
+    value: true
+
+  early_stopping_patience:
+    value: 30
+
+  early_stopping_accuracy_threshold:
+    value: 0.85
+
+ 
+  use_tta:
+    value: true
+
+  tta_num_augmentations:
+    value: 5
+
+  use_wandb:
+    value: true
+
+  wandb_project:
+    value: pipeline
+
+  wandb_log_frequency:
+    value: 1
+
