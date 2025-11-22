@@ -163,16 +163,28 @@ def get_model(config:TrainingConfig,num_classes:Optional[int])->Optional[torch.n
 
     if selected_model == ModelType.MLP:
         print("Using MLP")
-        return MLP()
+        return MLP(output_size=num_classes)
     elif selected_model == ModelType.LE_NET:
         print("Using LeNet")
         return LeNet()
     elif selected_model == ModelType.VGG16:
         print("Using VGG16")
         return VGG16()
-    elif selected_model == ModelType.PRE_ACT_RESNET:
+    elif selected_model == ModelType.PRE_ACT_RESNET_18:
         print("Using PreActResNet18")
         return PreActResNet18(num_classes)
+    elif selected_model == ModelType.PRE_ACT_RESNET_34:
+        print("Using PreActResNet34")
+        return PreActResNet34(num_classes)
+    elif selected_model == ModelType.PRE_ACT_RESNET_50:
+        print("Using PreActResNet50")
+        return PreActResNet50(num_classes)
+    elif selected_model == ModelType.PRE_ACT_RESNET_101:
+        print("Using PreActResNet101")
+        return PreActResNet101(num_classes)
+    elif selected_model == ModelType.PRE_ACT_RESNET_152:
+        print("Using PreActResNet152")
+        return PreActResNet152(num_classes)
     elif selected_model == ModelType.WIDE_RESNET_28:
         print("Using WideResNet28_10")
         return WideResNet28_10(num_classes)

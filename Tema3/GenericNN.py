@@ -32,7 +32,7 @@ class SimpleCachedDataset(Dataset):
         return self.runtime_transforms(self.data[index]) if self.runtime_transforms is not None else self.data[index]
 
 def test_nn(config:TrainingConfig):
-    # Initialize wandb if enabled
+  
     use_wandb = config.use_wandb and WANDB_AVAILABLE
     if config.use_wandb and not WANDB_AVAILABLE:
         print("Warning: wandb logging requested but wandb is not installed. Continuing without logging.")
@@ -49,7 +49,7 @@ def test_nn(config:TrainingConfig):
     cudnn.benchmark = True
     enable_half = True
     if device_name != "cuda":
-        enable_half = False  # Disable for non-cuda, it is slower!
+        enable_half = False  
     scaler = GradScaler(device_name, enabled=enable_half)
     num_classes = get_num_classes(config)
     static_transforms, runtime_transforms, mixup_cutmix_transforms, test_transforms = get_transforms(config, num_classes)
@@ -80,7 +80,7 @@ def test_nn(config:TrainingConfig):
     
 
     
-    # Use label smoothing if configured
+
     label_smoothing = config.label_smoothing
     criterion = nn.CrossEntropyLoss(label_smoothing=label_smoothing)
     if label_smoothing > 0:
@@ -138,12 +138,12 @@ def test_nn(config:TrainingConfig):
             predicted = outputs.argmax(1)
             total += targets.size(0)
             
-            # Handle both hard labels (1D) and soft labels (2D from mixup/cutmix)
+   
             if targets.dim() == 1:
-                # Hard labels (normal case)
+         
                 correct += predicted.eq(targets).sum().item()
             else:
-                # Soft labels - compare with argmax of target distribution
+    
                 target_labels = targets.argmax(1)
                 correct += predicted.eq(target_labels).sum().item()
             
@@ -170,13 +170,13 @@ def test_nn(config:TrainingConfig):
 
             predicted = outputs.argmax(1)
             total += targets.size(0)
-            
-            # Handle both hard labels (1D) and soft labels (2D from mixup/cutmix)
+                
+               
             if targets.dim() == 1:
-                # Hard labels (normal case)
+   
                 correct += predicted.eq(targets).sum().item()
             else:
-                # Soft labels - compare with argmax of target distribution
+    
                 target_labels = targets.argmax(1)
                 correct += predicted.eq(target_labels).sum().item()
             
@@ -273,23 +273,23 @@ def test_nn(config:TrainingConfig):
                 # Log learning rate (handle SAM optimizer which wraps another optimizer)
                 try:
                     if hasattr(optimizer, 'optim'):
-                        # SAM from sam package uses 'optim' attribute
+                      
                         log_dict["learning_rate"] = optimizer.optim.param_groups[0]['lr']
                     elif hasattr(optimizer, 'base_optimizer'):
                         log_dict["learning_rate"] = optimizer.base_optimizer.param_groups[0]['lr']
                     else:
                         log_dict["learning_rate"] = optimizer.param_groups[0]['lr']
                 except (KeyError, AttributeError):
-                    pass  # Skip if learning rate not available
+                    pass  
                 
-                # Log batch size if bs_scheduler is available
+              
                 if bs_scheduler is not None:
                     log_dict["batch_size"] = train_loader.batch_size
                 
                 wandb.log(log_dict)
 
             # Early stopping mechanism
-            # 1. Check accuracy threshold (stop if reached)
+           
             if early_stopping["enabled_accuracy"]:
                 if val_acc >= early_stopping["accuracy_threshold"]:
                     print(f"\nEarly stopping triggered! Validation accuracy {val_acc:.4f} reached threshold {early_stopping['accuracy_threshold']:.4f}")
@@ -299,14 +299,14 @@ def test_nn(config:TrainingConfig):
                         wandb.run.summary["early_stopped_epoch"] = epoch
                     break
             
-            # 2. Check loss plateau (stop if no improvement)
+      
             if early_stopping["enabled_loss"]:
                 if val_loss < early_stopping["best_loss"]:
-                    # Improvement in loss
+                  
                     early_stopping["best_loss"] = val_loss
                     early_stopping["counter"] = early_stopping["patience"]
                 else:
-                    # No improvement
+            
                     early_stopping["counter"] -= 1
                     if early_stopping["counter"] == 0:
                         print(f"\nEarly stopping triggered! No improvement in loss for {early_stopping['patience']} epochs.")
@@ -318,7 +318,7 @@ def test_nn(config:TrainingConfig):
 
            
             if scheduler is not None:
-                # ReduceLROnPlateau requires a metric, other schedulers don't
+           
                 if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
                     scheduler.step(val_loss)
                 else:
@@ -333,7 +333,7 @@ def test_nn(config:TrainingConfig):
     
     model.load_state_dict(torch.load(os.path.join(config.output_dir, "best_model.pth")))
     
-    # Always use TTA for final test evaluation if enabled
+   
     if config.use_tta:
         print(f"\nEvaluating with Test-Time Augmentation ({config.tta_num_augmentations} augmentations)...")
         test_acc, test_loss = val_with_tta(test_loader, num_augmentations=config.tta_num_augmentations)
@@ -346,8 +346,7 @@ def test_nn(config:TrainingConfig):
         wandb.run.summary["test_accuracy"] = test_acc
         wandb.run.summary["test_loss"] = test_loss
 
-    
-    # Finish wandb run
+   
     if use_wandb:
         wandb.finish()
 

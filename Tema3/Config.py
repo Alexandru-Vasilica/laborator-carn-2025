@@ -38,7 +38,11 @@ class ModelType(str, Enum):
     RESNET50 = "resnet50"
     RESNET14D = "resnet14d"
     RESNET26D="resnet26d"
-    PRE_ACT_RESNET = "preact_resnet"
+    PRE_ACT_RESNET_18 = "preact_resnet_18"
+    PRE_ACT_RESNET_34 = "preact_resnet_34"
+    PRE_ACT_RESNET_50 = "preact_resnet_50"
+    PRE_ACT_RESNET_101 = "preact_resnet_101"
+    PRE_ACT_RESNET_152 = "preact_resnet_152"
     VGG16 = "vgg16"
     WIDE_RESNET_28 = "wide_resnet_28"
     RESNET26D_CIFAR = "resnet26d_cifar"
@@ -90,7 +94,7 @@ class TrainingConfig(BaseModel):
 
     # Model
     model: ModelType = Field(
-        default=ModelType.PRE_ACT_RESNET,
+        default=ModelType.RESNET26D,
         description="Model architecture to use",
     )
 
@@ -395,7 +399,7 @@ class TrainingConfig(BaseModel):
 DEFAULT_CONFIG = TrainingConfig(
     runtime_method=RuntimeMethod.AUTO,
     dataset=DatasetType.CIFAR100,
-    model=ModelType.PRE_ACT_RESNET,
+    model=ModelType.RESNET26D,
     optimizer=OptimizerType.SGD,
     scheduler=SchedulerType.NONE,
     early_stopping=False,
